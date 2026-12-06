@@ -80,11 +80,25 @@ registerProcessor("lmms-out", LmmsOut);`;
 				processorOptions: { memory: memory, ring: ring },
 			});
 			node.connect(ctx.destination);
-			// Browsers only start sound after the person clicks or presses a key.
-			const wake = () => { if (ctx.state !== "running") ctx.resume(); };
-			for (const ev of ["pointerdown", "keydown", "touchstart"]) {
+			// Browsers only start sound after the person clicks or presses a key. iPad and iPhone browsers (all
+			// WebKit) count only the end of a tap, mute web audio on silent unless the page says it plays music,
+			// and can leave the sound "interrupted"; a one-sample silent sound inside the tap finishes unlocking.
+			const wake = () => {
+				try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+				if (ctx.state !== "running") {
+					ctx.resume().catch(() => {});
+					try {
+						const src = ctx.createBufferSource();
+						src.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+						src.connect(ctx.destination);
+						src.start(0);
+					} catch (e) {}
+				}
+			};
+			for (const ev of ["pointerdown", "pointerup", "mousedown", "mouseup", "touchstart", "touchend", "click", "keydown"]) {
 				document.addEventListener(ev, wake, { capture: true });
 			}
+			document.addEventListener("visibilitychange", () => { if (!document.hidden) wake(); });
 			wake();
 			globalThis.lmmsAudioContext = ctx;
 		} catch (e) {
